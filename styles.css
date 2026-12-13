@@ -442,3 +442,13 @@ textarea.input { min-height: 84px; resize: vertical; }
 .test-line { padding: 8px 10px; border-radius: 8px; font-weight: 600; font-size: 14.5px; margin-top: 6px; }
 .test-line.ok { background: var(--ok-soft); color: var(--ok); }
 .test-line.bad { background: var(--bad-soft); color: var(--bad); }
+
+/* ---------- Training list view ---------- */
+.tr-viewsw { margin: 0 0 12px; }
+.tr-viewsw button { font-size: 15px; }
+.trl-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 6px; flex-wrap: wrap; }
+.trl-type { margin-top: 16px; }
+.trl-head { display: flex; align-items: center; gap: 10px; border-left: 5px solid var(--c); padding: 2px 0 2px 10px; margin-bottom: 2px; }
+.trl-name { font-weight: 800; font-size: 18px; }
+.trl-sub { font-size: 13px; color: var(--ink-3); }
+.trl-none { font-size: 14px; color: var(--ink-3); padding: 8px 0 0 15px; }

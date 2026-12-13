@@ -121,7 +121,9 @@ see who's going, add a member or remove one. Admins can add someone even if it b
 
 **Members — pick your trainings for the year:** the calendar shows every training (colored by type; solid = you're going).
 Tap a day, tap a type chip to see all of that type's dates for the year, or tap a requirement pill (e.g. *Rope days 0/2*)
-to see only the dates that count for it. Tap **Select** to sign up, **Drop** to give the spot back.
+to see only the dates that count for it. **List by training** (switch at the top) skips the month-by-month calendar: it shows
+each training type with all of its dates for the year underneath (past dates hidden unless you tick *Show past dates*),
+and the app remembers which view each person used last. Tap **Select** to sign up, **Drop** to give the spot back.
 **My trainings** shows your requirement checklist and everything you've picked.
 
 **Yearly requirements (enforced by the app):**
@@ -258,6 +260,8 @@ It checks the address in config.js and tells you which of these is wrong:
 The address in config.js must look like `https://script.google.com/macros/s/…/exec` (not `/dev`, not the editor link).
 
 ## Updating from an earlier version
+
+**To 1.9.1 (training list view):** web app only — merge the update on GitHub and Pages republishes it. No `Code.gs` or sheet changes.
 
 **To 1.9 (forgot password):** paste the new `Code.gs`, Deploy → Manage deployments → ✏️ → New version, and re-upload the `web-app` folder. No sheet changes. (If you never ran **sendTestEmail** to allow email, do that first — reset codes are sent by email.)
 
