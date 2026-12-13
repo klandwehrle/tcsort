@@ -1,7 +1,7 @@
 /* SORT Inventory — offline-capable front end. Talks to the Apps Script API in config.js. */
 'use strict';
 
-const APP_VERSION = '1.8.1';
+const APP_VERSION = '1.9.0';
 const API_URL = ((window.APP_CONFIG || {}).API_URL || '').trim();
 
 /* =============================== Storage & state =============================== */
@@ -339,6 +339,7 @@ function render() {
   S.route = parts;
   updatePill();
   if (parts[0] === 'help') return renderHelp();
+  if (parts[0] === 'forgot') return renderForgot(parts[1] || '');
   if (!S.token) {
     if (parts[0] === 's' && parts[1]) S.pendingScan = parts[1];   // label scanned with the phone camera before signing in
     return renderAuth(parts[0] === 'signup' ? 'signup' : 'login');
@@ -393,6 +394,7 @@ function renderAuth(mode) {
     (signup ? fieldHtml({ name: 'password2', label: 'Confirm password', type: 'password', autocomplete: 'new-password', required: true }) +
       fieldHtml({ name: 'code', label: 'Security code', required: true, autocomplete: 'off', hint: 'Provided by your inventory admin' }) : '') +
     '<button class="btn primary block" type="submit">' + (signup ? 'Create account' : 'Sign in') + '</button>' +
+    (signup ? '' : '<p class="center" style="margin:14px 0 2px"><a href="#/forgot">Forgot password?</a></p>') +
     '</form>' +
     '<div class="switch-link">' + (signup ? 'Already have an account? <a href="#/login">Sign in</a>' : 'New member? <a href="#/signup">Create an account</a>') + '</div>' +
     (!navigator.onLine ? '<p class="center muted small" style="margin-top:20px">You are offline. Signing in needs a connection the first time.</p>' : '') +
@@ -416,20 +418,84 @@ function renderAuth(mode) {
       const res = await api(signup ? 'signup' : 'login', signup
         ? { firstName: v.firstName.trim(), lastName: v.lastName.trim(), email: v.email, password: v.password, code: v.code }
         : { email: v.email, password: v.password });
-      S.token = res.token; S.user = res.user;
-      LS.set('token', S.token); LS.set('user', S.user);
-      renderLoading();
-      const d = await api('getData');
-      applyData(d.data);
-      location.hash = S.pendingScan ? '#/s/' + encodeURIComponent(S.pendingScan) : '#/home';
-      S.pendingScan = null;
-      render();
-      trySync();
+      await finishSignIn(res);
     } catch (ex) {
       err(ex.message);
       btn.disabled = false; btn.textContent = signup ? 'Create account' : 'Sign in';
     }
   });
+}
+
+async function finishSignIn(res) {
+  S.token = res.token; S.user = res.user;
+  LS.set('token', S.token); LS.set('user', S.user);
+  renderLoading();
+  const d = await api('getData');
+  applyData(d.data);
+  location.hash = S.pendingScan ? '#/s/' + encodeURIComponent(S.pendingScan) : '#/home';
+  S.pendingScan = null;
+  render();
+  trySync();
+}
+
+/* ---------- Forgot password: email a code, then set a new password ---------- */
+function renderForgot(step) {
+  setHeader('Reset password', '', S.token ? '#/account' : '#/login');
+  const email = S.resetEmail || '';
+  const codeStep = step === 'code';
+  view().innerHTML = '<div class="auth">' +
+    '<h2>' + (codeStep ? 'Enter your code' : 'Forgot password?') + '</h2>' +
+    '<p class="lead">' + (codeStep ? 'Check your email for a 6-digit code' + (email ? ' sent to <b>' + esc(email) + '</b>' : '') + '.'
+      : 'We\'ll email you a code to set a new password. (Passwords are stored scrambled, so nobody — not even an admin — can look up your old one.)') + '</p>' +
+    '<form id="fpForm" class="card" novalidate><div id="fperr"></div>' +
+    (codeStep
+      ? fieldHtml({ name: 'email', label: 'Email', type: 'email', autocomplete: 'email', required: true }, email) +
+        fieldHtml({ name: 'code', label: '6-digit code', required: true, autocomplete: 'one-time-code', placeholder: '123456' }) +
+        fieldHtml({ name: 'password', label: 'New password', type: 'password', autocomplete: 'new-password', required: true, hint: 'At least 8 characters' }) +
+        fieldHtml({ name: 'password2', label: 'Confirm new password', type: 'password', autocomplete: 'new-password', required: true }) +
+        '<button class="btn primary block" type="submit">Set new password &amp; sign in</button>'
+      : fieldHtml({ name: 'email', label: 'Your agency email', type: 'email', autocomplete: 'email', required: true }, email) +
+        '<button class="btn primary block" type="submit">Email me a code</button>') +
+    '</form>' +
+    (codeStep
+      ? '<div class="card small muted" style="margin-top:12px"><b style="color:var(--ink)">No email?</b> Give it a minute and check spam/junk. ' +
+        'Make sure it\'s the email you signed up with — if you never created an account, <a href="#/signup">create one</a>. ' +
+        '<div style="margin-top:8px"><button class="btn sm" data-act="resend">Send a new code</button></div></div>'
+      : '<p class="center" style="margin-top:16px"><a href="#/forgot/code">I already have a code</a></p>') +
+    '<p class="center small" style="margin-top:12px"><a href="#/login">Back to sign in</a></p></div>';
+  const form = $('#fpForm');
+  if (form.elements.code) { form.elements.code.setAttribute('inputmode', 'numeric'); form.elements.code.setAttribute('maxlength', '7'); }
+  const err = (m) => { $('#fperr').innerHTML = '<div class="error-box">' + esc(m) + '</div>'; };
+  const send = async (addr, btn) => {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr)) return err('Enter a valid email address.');
+    btn.disabled = true; const t = btn.textContent; btn.textContent = 'Sending…';
+    try {
+      await api('requestReset', { email: addr });
+      S.resetEmail = addr.trim().toLowerCase();
+      toast('If that email has an account, a code is on its way', 'good');
+      if (!codeStep) location.hash = '#/forgot/code';
+    } catch (e) { err(e.message); }
+    btn.disabled = false; btn.textContent = t;
+  };
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(form).entries());
+    const btn = form.querySelector('button[type=submit]');
+    if (!codeStep) return send(v.email.trim(), btn);
+    if (!v.email.trim()) return err('Enter your email.');
+    if (!/^\d{6}$/.test(v.code.replace(/\D/g, ''))) return err('Enter the 6-digit code from the email.');
+    if (v.password.length < 8) return err('Password must be at least 8 characters.');
+    if (v.password !== v.password2) return err('Passwords do not match.');
+    btn.disabled = true; btn.textContent = 'Please wait…';
+    try {
+      const res = await api('resetPassword', { email: v.email.trim(), code: v.code, password: v.password });
+      S.resetEmail = null;
+      toast('Password changed — you\'re signed in', 'good');
+      await finishSignIn(res);
+    } catch (ex) { err(ex.message); btn.disabled = false; btn.textContent = 'Set new password & sign in'; }
+  });
+  const rs = $('[data-act=resend]');
+  if (rs) rs.onclick = () => send((form.elements.email.value || '').trim(), rs);
 }
 
 function forceLogout(msg) {
@@ -1180,10 +1246,13 @@ async function adminUsers() {
     $$('[data-u]').forEach((el) => el.onclick = async () => {
       const u = users[+el.dataset.u];
       const c = await actionSheet(u.name || u.email, [
+        { label: 'Email a password reset code', sub: 'They set their own new password', value: 'reset' },
         { label: 'Set a new password', sub: 'Give them a temporary password', value: 'pw' },
         u.active ? { label: 'Disable account', sub: 'Signs them out and blocks access', value: 'off', danger: true } : { label: 'Re-enable account', value: 'on' }
       ]);
-      if (c === 'pw') {
+      if (c === 'reset') {
+        try { const r = await api('sendResetEmail', { email: u.email }); toast('Reset code emailed to ' + r.sentTo, 'good'); } catch (e) { toast(e.message, 'bad'); }
+      } else if (c === 'pw') {
         const r = await formModal('New password for ' + u.email, [{ name: 'password', label: 'Temporary password', required: true, hint: 'At least 8 characters. Share it with them privately.' }], {}, { validate: (v) => v.password.length < 8 ? 'At least 8 characters.' : '' });
         if (r && r.values) { try { await api('setUserPassword', { email: u.email, password: r.values.password }); toast('Password updated', 'good'); } catch (e) { toast(e.message, 'bad'); } }
       } else if (c === 'off' || c === 'on') {

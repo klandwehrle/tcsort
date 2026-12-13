@@ -1,6 +1,6 @@
 // Service worker: keeps the app available offline.
 // Network-first: when online, phones always get the latest files (incl. config.js); the cache is the offline fallback.
-const CACHE = 'sort-inventory-v10';
+const CACHE = 'sort-inventory-v11';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './config.js', './qrcode.js',
                 './manifest.json', './icon-192.png', './icon-512.png'];
 
