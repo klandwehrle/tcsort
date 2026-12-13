@@ -1,7 +1,7 @@
 /* SORT Inventory — offline-capable front end. Talks to the Apps Script API in config.js. */
 'use strict';
 
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.9.1';
 const API_URL = ((window.APP_CONFIG || {}).API_URL || '').trim();
 
 /* =============================== Storage & state =============================== */
@@ -85,6 +85,7 @@ const I = {
   chart: '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
   user: '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4.5 20c1.2-3.6 4-5.2 7.5-5.2s6.3 1.6 7.5 5.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   qr: '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM14 18.5h2v1.5h-2zM18.5 14H20v2h-1.5z" fill="currentColor"/></svg>',
+  calSm: '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" style="vertical-align:-3px"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
   cal: '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7.5 13.5h3v3h-3z" fill="currentColor"/></svg>',
   truck: '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M2.5 6.5h11v9h-11zM13.5 9.5h4l3 3.2v2.8h-7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="6.5" cy="17" r="1.8" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17" cy="17" r="1.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 9h2.5v4H5zM9 9h2.5v4H9z" fill="currentColor"/></svg>',
   scan: '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 015.5 4H8M16 4h2.5A1.5 1.5 0 0120 5.5V8M20 16v2.5a1.5 1.5 0 01-1.5 1.5H16M8 20H5.5A1.5 1.5 0 014 18.5V16M4 12h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
@@ -1727,12 +1728,16 @@ function trReqRow(s, opts) {
     (opts.static ? '' : I.chev) + '</button>';
 }
 
-function trEventCard(e) {
+function trEventCard(e, opts) {
+  const inList = !!(opts && opts.list);
   const t = trType(e.type), going = trGoing(e), why = going ? '' : trWhyNot(e), past = e.date < todayStr();
   return '<div class="tr-ev' + (going ? ' going' : '') + (past ? ' past' : '') + '" style="--c:' + esc(t.color) + '">' +
     '<button class="tr-ev-main" data-open="' + esc(e.id) + '">' +
-    '<div class="tr-ev-type">' + esc(e.type) + (going ? ' <span class="badge ok">✓ Going</span>' : '') + (t.group ? '' : ' <span class="muted small">optional</span>') + '</div>' +
-    '<div class="tr-ev-when">' + esc(trDate(e.date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })) + (e.start ? ' · ' + esc(trTime(e)) : '') + '</div>' +
+    (inList
+      ? '<div class="tr-ev-type">' + esc(trDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' })) + (going ? ' <span class="badge ok">✓ Going</span>' : '') + '</div>' +
+        (e.start ? '<div class="tr-ev-when">' + esc(trTime(e)) + '</div>' : '')
+      : '<div class="tr-ev-type">' + esc(e.type) + (going ? ' <span class="badge ok">✓ Going</span>' : '') + (t.group ? '' : ' <span class="muted small">optional</span>') + '</div>' +
+        '<div class="tr-ev-when">' + esc(trDate(e.date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })) + (e.start ? ' · ' + esc(trTime(e)) : '') + '</div>') +
     '<div class="tr-ev-where">' + (e.location ? esc(e.location) + ' · ' : '') + esc(trSpots(e)) + '</div>' +
     (why && !past ? '<div class="tr-ev-why">' + esc(why) + '</div>' : '') + '</button>' +
     (past ? '' : going ? '<button class="btn sm" data-drop="' + esc(e.id) + '">Drop</button>'
@@ -1864,8 +1869,13 @@ function renderTraining(tab) {
   return trCalendar();
 }
 
+const trViewSwitch = (v) => '<div class="seg seg-wide tr-viewsw"><button type="button" data-trview="cal" class="' + (v === 'cal' ? 'on' : '') + '">' + I.calSm + ' Calendar</button>' +
+  '<button type="button" data-trview="list" class="' + (v === 'list' ? 'on' : '') + '">☰ List by training</button></div>';
+
 function trCalendar() {
   const st = S.tr || (S.tr = { month: todayStr().slice(0, 7), filter: '', day: '' });
+  if (!st.view) st.view = LS.get('trView', 'cal');
+  if (st.view === 'list') return trList(st);
   const [Y, Mo] = st.month.split('-').map(Number);
   const year = String(Y);
   const match = (e) => !st.filter || (st.filter.indexOf('g:') === 0 ? trType(e.type).group === st.filter.slice(2) : e.type === st.filter);
@@ -1888,7 +1898,7 @@ function trCalendar() {
   else if (st.day) { list = byDay[st.day] || []; listTitle = trDate(st.day, { weekday: 'long', month: 'long', day: 'numeric' }); }
   else { list = events.filter((e) => e.date.slice(0, 7) === st.month); listTitle = first.toLocaleDateString([], { month: 'long', year: 'numeric' }); }
   const hasYear = TR().events.some((e) => e.date.slice(0, 4) === year);
-  view().innerHTML = trTabs('') +
+  view().innerHTML = trTabs('') + trViewSwitch('cal') +
     trReqCard(year, null, { compact: true, open: st.reqOpen }) +
     '<div class="tr-filters">' +
     '<button class="tr-f' + (!st.filter ? ' on' : '') + '" data-filter="">All</button>' +
@@ -1910,6 +1920,8 @@ function trCalendar() {
   view().onclick = (ev) => {
     const mon = ev.target.closest('[data-mon]'), day = ev.target.closest('[data-day]'), clr = ev.target.closest('[data-clearday]');
     if (ev.target.closest('[data-reqopen]')) { st.reqOpen = !st.reqOpen; return redraw(); }
+    const sw = ev.target.closest('[data-trview]');
+    if (sw) { st.view = sw.dataset.trview; LS.set('trView', st.view); window.scrollTo(0, 0); return trCalendar(); }
     if (mon) {
       const k = +mon.dataset.mon;
       if (!k) st.month = todayStr().slice(0, 7);
@@ -1920,6 +1932,60 @@ function trCalendar() {
     if (clr) { st.day = ''; return redraw(); }
     return base(ev);
   };
+}
+
+/* ---------- List view: each training type with its dates underneath ---------- */
+function trList(st) {
+  if (!st.listYear) {
+    // this year, unless it has nothing left and next year's dates are already posted
+    const y = trYear(), ny = String(+y + 1), t = todayStr();
+    st.listYear = !TR().events.some((e) => e.date.slice(0, 4) === y && e.date >= t) && TR().events.some((e) => e.date.slice(0, 4) === ny) ? ny : y;
+  }
+  const year = st.listYear, today = todayStr();
+  const match = (e) => !st.filter || (st.filter.indexOf('g:') === 0 ? trType(e.type).group === st.filter.slice(2) : e.type === st.filter);
+  const inYear = TR().events.filter((e) => e.date.slice(0, 4) === year && match(e));
+  const shown = inYear.filter((e) => st.showPast || e.date >= today);
+  const pastCount = inYear.length - inYear.filter((e) => e.date >= today).length;
+  const types = TR().types.filter((t) => !st.filter || match({ type: t.type }));
+  const fLabel = st.filter ? (st.filter.indexOf('g:') === 0 ? st.filter.slice(2) : st.filter) : '';
+  const section = (t) => {
+    const evs = shown.filter((e) => e.type === t.type);
+    const all = inYear.filter((e) => e.type === t.type);
+    const mine = all.filter((e) => trGoing(e));
+    const rule = t.group && TR().rules.find((r) => r.group === t.group);
+    return '<div class="trl-type" style="--c:' + esc(t.color) + '">' +
+      '<div class="trl-head"><div class="grow"><div class="trl-name">' + esc(t.type) + '</div>' +
+      '<div class="trl-sub">' + (rule ? 'Counts toward ' + esc(rule.group) + (rule.required > 1 ? ' (pick ' + rule.required + (rule.distinct ? ', different types' : '') + ')' : ' (pick 1)') : 'Optional') +
+      ' · ' + plural(all.length, 'date') + ' in ' + esc(year) + '</div></div>' +
+      (mine.length ? '<span class="badge ok">✓ ' + esc(mine.map((e) => trDate(e.date, { month: 'short', day: 'numeric' })).join(', ')) + '</span>' : '') + '</div>' +
+      (evs.length ? evs.map((e) => trEventCard(e, { list: true })).join('') : '<div class="trl-none">' + (all.length ? 'No upcoming dates — tap "Show past dates" to see the rest.' : 'No dates scheduled yet.') + '</div>') +
+      '</div>';
+  };
+  view().innerHTML = trTabs('') + trViewSwitch('list') +
+    trReqCard(year, null, { compact: true, open: st.reqOpen }) +
+    '<div class="tr-filters">' +
+    '<button class="tr-f' + (!st.filter ? ' on' : '') + '" data-filter="">All</button>' +
+    (st.filter.indexOf('g:') === 0 ? '<button class="tr-f on" data-filter="">' + esc(fLabel) + ' ✕</button>' : '') +
+    TR().types.map((t) => '<button class="tr-f' + (st.filter === t.type ? ' on' : '') + '" data-filter="' + esc(t.type) + '" style="--c:' + esc(t.color) + '"><i></i>' + esc(t.type) + '</button>').join('') + '</div>' +
+    '<div class="trl-bar"><div class="tr-yearnav" style="margin:0"><button class="icon-btn" data-lyr="-1" aria-label="Previous year">‹</button><b>' + esc(year) + '</b><button class="icon-btn" data-lyr="1" aria-label="Next year">›</button></div>' +
+    (pastCount ? '<label class="chk small"><input type="checkbox" data-showpast="1"' + (st.showPast ? ' checked' : '') + '> Show past dates (' + pastCount + ')</label>' : '') + '</div>' +
+    (TR().events.some((e) => e.date.slice(0, 4) === year) ? types.map(section).join('')
+      : emptyBox('No ' + year + ' training dates yet. Admins add the year\'s dates in January.'));
+  bindGo();
+  const redraw = () => { const y = window.scrollY; trList(st); window.scrollTo(0, y); };
+  redraw.filter = (f) => { st.filter = f; redraw(); };
+  trBind(redraw);
+  const base = view().onclick;
+  view().onclick = (ev) => {
+    if (ev.target.closest('[data-reqopen]')) { st.reqOpen = !st.reqOpen; return redraw(); }
+    const sw = ev.target.closest('[data-trview]');
+    if (sw) { st.view = sw.dataset.trview; LS.set('trView', st.view); window.scrollTo(0, 0); return trCalendar(); }
+    const ly = ev.target.closest('[data-lyr]');
+    if (ly) { st.listYear = String(+st.listYear + +ly.dataset.lyr); return redraw(); }
+    return base(ev);
+  };
+  const sp = $('[data-showpast]');
+  if (sp) sp.onchange = () => { st.showPast = sp.checked; redraw(); };
 }
 
 /* ---------- My trainings ---------- */
